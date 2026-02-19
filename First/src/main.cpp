@@ -1,23 +1,71 @@
 #include "main.h"
 #include "lemlib/api.hpp" // IWYU pragma: keep
+#include "lemlib/chassis/chassis.hpp"
+#include "lemlib/chassis/trackingWheel.hpp"
+#include "pros/rotation.hpp"
 
 pros::Controller master(pros::E_CONTROLLER_MASTER);
-pros::MotorGroup left_mg({19, 20}, pros::MotorGearset::green);    // Creates a motor group with forwards ports 1 & 3 and reversed port 2
-pros::MotorGroup right_mg({-11, -12}, pros::MotorGearset::green);  // Creates a motor group with forwards port 5 and reversed ports 4 & 6
 
-// drivetrain settings
+pros::MotorGroup left_mg({19, 20}, pros::MotorGearset::green); 
+pros::MotorGroup right_mg({-11, -12}, pros::MotorGearset::green);
+
 lemlib::Drivetrain drivetrain(
-	&left_mg,      					// left motor group
-	&right_mg,     				// right motor group
-	11.5,                   		// track width (inches) - estimate
+	&left_mg,      		// left motor group
+	&right_mg,     	// right motor group
+	11.5,               // track width (inches)
 	// lemlib::Omniwheel::NEW_4,	// 4" wheels
 	4.125,
-	200,                    				// drivetrain RPM (V5 green cartridge)
-	3                       	// horizontal drift (flex wheels slip more)
-);     
+	200,                    	// drivetrain RPM (V5 green cartridge)
+	3              // horizontal drift (flex wheels slip more)
+);
 
-// create an imu on port 10
 pros::Imu imu(18);
+pros::Rotation vertical_sensor(4);
+pros::Rotation horizontal_sensor(5);
+
+// ??? inch diameter, ??? ticks per revolution
+lemlib::TrackingWheel horizontal_tracking_wheel(&horizontal_sensor, 
+												lemlib::Omniwheel::NEW_275, 
+												-5.75); 
+
+lemlib::TrackingWheel vertical_tracking_wheel(&vertical_sensor, 
+												lemlib::Omniwheel::NEW_275, 
+												-2.5); 
+
+
+lemlib::OdomSensors sensors(&vertical_tracking_wheel, 
+							nullptr, 
+							&horizontal_tracking_wheel, 
+							nullptr, 
+							&imu); 
+
+lemlib::ControllerSettings lateral_controller(10, 				// proportional gain kP
+											0,   				// integral gain kI
+											0,   				// derivative gain kD
+											0.1, 		// anti windup
+											0.5, 		// small error range, in inches
+											100, // small error range timeout, in milliseconds
+											3, 			// large error range, in inches
+											500, //large error range timeout, in milliseconds
+											20 				// maximum acceleration(slew) 
+										);  
+
+lemlib::ControllerSettings angular_controller(2, 				// proportional gain kP
+											0,   				// integral gain kI
+											10,   				// derivative gain kD
+											3, 		// anti windup
+											1, 		// small error range, in inches
+											100, // small error range timeout, in milliseconds
+											3, 			// large error range, in inches
+											500, //large error range timeout, in milliseconds
+											0 				// maximum acceleration(slew) 
+);  
+
+lemlib::Chassis chassis(drivetrain, 
+		lateral_controller,
+		angular_controller, 
+						sensors);
+
 /**
  * A callback function for LLEMU's center button.
  *
@@ -42,11 +90,14 @@ void on_center_button() {
  */
 void initialize() {
 	pros::lcd::initialize();
-	pros::lcd::set_text(1, "Hello PROS User!");
-
-	pros::lcd::register_btn1_cb(on_center_button);
+	// while (true) {
+	// 	pros::lcd::print(0, "Vertical Sensor: %i", vertical_sensor.get_position());  
+	// 	pros::lcd::print(1, "Horizontal Sensor: %i", horizontal_sensor.get_position());  
+	// 	pros::delay(10);
+	// }
 }
 
+											  
 /**
  * Runs while the robot is in the disabled state of Field Management System or
  * the VEX Competition Switch, following either autonomous or opcontrol. When
